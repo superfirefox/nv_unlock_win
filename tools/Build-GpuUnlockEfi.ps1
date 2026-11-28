@@ -10,6 +10,7 @@ param(
     [ValidateSet('Turing', 'Ampere', 'Ada')]
     [string]$Arch = 'Turing',
     [switch]$SkipPrepare,
+    [switch]$ForceFullRebuild,
     [switch]$FetchEdk2,
     [switch]$FetchNasm
 )
@@ -45,6 +46,45 @@ if (-not $Python) {
 }
 
 Install-Edk2PackageLink -Edk2Path $Edk2Path
+
+# EDK2 in this tree does not track header dependencies: the generated module
+# `dependency` file stays empty, so changing TuConfig.h can leave an old .obj
+# linked in (that is how skip_flr=0 was read as skip_flr=1 from the Verbose
+# byte). When any package input changes, touch the inputs so make recompiles
+# every object. No files are deleted.
+$PkgDir = Join-Path $script:RepoUefi 'GpuUnlockPkg'
+$InputFiles = @(
+    Get-ChildItem -Path $PkgDir -Recurse -File -ErrorAction Stop |
+        Where-Object { $_.Extension -in '.c', '.h', '.inf', '.dec', '.dsc' } |
+        Sort-Object FullName
+)
+$InputBuilder = New-Object System.Text.StringBuilder
+foreach ($file in $InputFiles) {
+    $rel = $file.FullName.Substring($PkgDir.Length).Replace('\', '/')
+    $stream = [System.IO.File]::OpenRead($file.FullName)
+    try {
+        $fileHash = [System.Security.Cryptography.SHA256]::Create().ComputeHash($stream)
+    } finally {
+        $stream.Dispose()
+    }
+    $fileHex = -join ($fileHash | ForEach-Object { $_.ToString('x2') })
+    [void]$InputBuilder.Append($rel).Append(':').Append($fileHex).Append("`n")
+}
+$sha256 = [System.Security.Cryptography.SHA256]::Create()
+$InputHash = -join ($sha256.ComputeHash(
+        [System.Text.Encoding]::UTF8.GetBytes($InputBuilder.ToString())) |
+        ForEach-Object { $_.ToString('x2') })
+$StampDir = Join-Path $script:RepoUefi 'build'
+$StampPath = Join-Path $StampDir '.inputs.sha256'
+$OldHash = if (Test-Path -LiteralPath $StampPath) { (Get-Content -LiteralPath $StampPath -Raw).Trim() } else { '' }
+$FullRebuild = ($ForceFullRebuild -or ($OldHash -ne $InputHash))
+if ($FullRebuild) {
+    Write-Host 'Package inputs changed (or first build): forcing a full recompile.'
+    $now = Get-Date
+    foreach ($file in $InputFiles) {
+        $file.LastWriteTime = $now
+    }
+}
 
 $EdkToolsBin = Get-EdkToolsBin -Edk2Path $Edk2Path
 if (-not $EdkToolsBin) {
@@ -90,7 +130,7 @@ try {
 
 $OutRoot = Join-Path $Edk2Path $ArchInfo.OutputRel
 $Edk2Efi = "$($script:Edk2BaseName).efi"
-$Built = Join-Path $OutRoot "X64\$Target`_$ToolChain\X64\$Edk2Efi"
+$Built = Join-Path $OutRoot "$Target`_$ToolChain\X64\$Edk2Efi"
 $Alt = Get-ChildItem -Path $OutRoot -Recurse -Filter $Edk2Efi -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
@@ -101,6 +141,24 @@ if (Test-Path $Built) {
     $Out = $Alt.FullName
 } else {
     throw "Build reported success but $Edk2Efi was not found under $OutRoot."
+}
+
+# Fail loudly if the linker could have used an object older than a package
+# input (the failure mode that produced the wrong skip_flr value).
+$ModuleOut = Join-Path (Split-Path -Parent $Out) "GpuUnlockPkg\Application\Loader\Loader$($ArchInfo.Name)\OUTPUT"
+$NewestInput = ($InputFiles | Measure-Object -Property LastWriteTime -Maximum).Maximum
+if (Test-Path -LiteralPath $ModuleOut) {
+    $Objects = @(Get-ChildItem -Path $ModuleOut -Recurse -File -Filter *.obj)
+    $Stale = @($Objects | Where-Object { $_.LastWriteTime -lt $NewestInput })
+    if ($Stale.Count -gt 0) {
+        throw ("Stale build objects older than package inputs: " +
+            (($Stale | Select-Object -First 5 | ForEach-Object { $_.Name }) -join ', '))
+    }
+    Write-Host "Build freshness OK: $($Objects.Count) objects, none older than package inputs."
+}
+if ($FullRebuild) {
+    New-Item -ItemType Directory -Force -Path $StampDir | Out-Null
+    Set-Content -LiteralPath $StampPath -Value $InputHash -Encoding ASCII
 }
 
 $DestDir = Join-Path $script:RepoUefi 'build'

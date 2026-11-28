@@ -32,6 +32,7 @@ UefiMain (
   (VOID)TuConfigLoad (ImageHandle, &Config);
   (VOID)TuConfigParseLoadOptions (ImageHandle, &Config);
   TuLogInit (ImageHandle, Config.Verbose);
+  TuConfigLogValues (&Config);
 
   TuLogWide (L"\r\nGPU Unlock Loader %a (%a)\r\n", TU_LOADER_VERSION, gTuLoaderMagic);
   GU_NOTE ("loader start version=%a\n", TU_LOADER_VERSION);

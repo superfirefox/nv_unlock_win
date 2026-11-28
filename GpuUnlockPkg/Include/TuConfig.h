@@ -44,7 +44,6 @@ typedef enum {
 typedef struct {
   TU_ACTION    DefaultAction;
   UINTN        TimeoutSec;
-  UINTN        BootTimeoutSec;
   BOOLEAN      Verbose;
   BOOLEAN      NoChainload;
   BOOLEAN      ForceInject;
@@ -55,11 +54,27 @@ typedef struct {
   BOOLEAN      Rtx4090dExperimental;
   BOOLEAN      SkipFlr;
   CHAR8        Targets[128];
+  /*
+   * Append new fields here, never in the middle. The EDK2 incremental build
+   * can keep an object compiled against an older TU_CONFIG (it does not track
+   * header dependencies in this tree), and moving a field makes that object
+   * read the wrong bytes. See tests/ConfigLayout.c and
+   * tools/Build-GpuUnlockEfi.ps1 full rebuild on input change.
+   */
+  UINTN        BootTimeoutSec;
 } TU_CONFIG;
 
 VOID
 TuConfigInitDefaults (
   OUT TU_CONFIG  *Config
+  );
+
+/* Writes one "config: key=value" log line per key read from config.ini.
+ * Call after TuLogInit: TuLogInit resets the log buffer.
+ */
+VOID
+TuConfigLogValues (
+  IN CONST TU_CONFIG  *Config
   );
 
 EFI_STATUS

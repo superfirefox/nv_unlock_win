@@ -5,6 +5,59 @@
 
 #include <Protocol/LoadedImage.h>
 
+#define TU_CONFIG_SEEN_MAX  24
+
+/*
+ * Raw "key=value" lines read from config.ini. They are recorded before
+ * TuLogInit (which resets the log) and dumped afterwards by
+ * TuConfigLogValues, so every boot log shows what the loader actually read.
+ */
+STATIC CHAR8  mSeenConfig[TU_CONFIG_SEEN_MAX][96];
+STATIC UINTN  mSeenConfigCount;
+
+STATIC
+VOID
+TuConfigRemember (
+  IN CONST CHAR8  *Key,
+  IN CONST CHAR8  *Value
+  )
+{
+  if (mSeenConfigCount >= ARRAY_SIZE (mSeenConfig)) {
+    return;
+  }
+  AsciiSPrint (
+    mSeenConfig[mSeenConfigCount],
+    sizeof (mSeenConfig[0]),
+    "%a=%a",
+    Key,
+    Value
+    );
+  mSeenConfigCount++;
+}
+
+VOID
+TuConfigLogValues (
+  IN CONST TU_CONFIG  *Config
+  )
+{
+  UINTN  Index;
+
+  for (Index = 0; Index < mSeenConfigCount; Index++) {
+    TuLog (NULL, "config: %a\n", mSeenConfig[Index]);
+  }
+  TuLog (
+    NULL,
+    "config: effective default=%a timeout_sec=%u boot_timeout_sec=%u verbose=%u skip_flr=%u targets=%a\n",
+    (Config->DefaultAction == TuActionInject) ? "inject" : "skip",
+    Config->TimeoutSec,
+    Config->BootTimeoutSec,
+    (UINTN)Config->Verbose,
+    (UINTN)Config->SkipFlr,
+    Config->Targets
+    );
+}
+
+
 VOID
 TuConfigInitDefaults (
   OUT TU_CONFIG  *Config
@@ -53,6 +106,8 @@ ApplyKey (
   IN CONST CHAR8    *Value
   )
 {
+  TuConfigRemember (Key, Value);
+
   if (AsciiStriCmp (Key, "default") == 0) {
     if (AsciiStriCmp (Value, "inject") == 0) {
       Config->DefaultAction = TuActionInject;
@@ -99,6 +154,7 @@ TuConfigLoad (
   UINTN       LineLen;
   CHAR8       *Eq;
 
+  mSeenConfigCount = 0;
   Status = TuFsReadFile (ImageHandle, TU_CONFIG_NAME, &Buffer, &Size);
   if (EFI_ERROR (Status)) {
     return Status;
