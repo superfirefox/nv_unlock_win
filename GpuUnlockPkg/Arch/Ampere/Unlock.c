@@ -942,8 +942,10 @@ ampere_flr (
   }
 
   GU_NOTE ("PCIe FLR begin: BME=0 chip=%#x\n", chip);
+  TuLogFlush ();
   Status = TuPciFlr (w->PciIo);
   GU_NOTE ("PCIe FLR returned: 0x%lx\n", (UINTN)Status);
+  TuLogFlush ();
   if (EFI_ERROR (Status)) {
     return GU_DIAG (-EIO);
   }
@@ -982,6 +984,7 @@ ampere_flr (
     "post-FLR: cpuctl=%#x WPR2=%#x:%#x SS0=%#x SS1=%#x PLM=%#x\n",
     cpuctl, hi, lo, ss0, ss1, plm
     );
+  TuLogFlush ();
   if (bad (cpuctl) || !(cpuctl & GU_GFW_CPUCTL_HALTED) ||
       bad (lo) || bad (hi) || bad (ss0) || bad (ss1) ||
       (plm & 0xffff0000u) == 0xbadf0000u)
