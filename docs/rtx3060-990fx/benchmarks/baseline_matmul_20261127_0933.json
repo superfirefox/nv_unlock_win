@@ -1,0 +1,49 @@
+{
+  "when": "2026-11-27T09:33:32",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "size": 8192,
+  "iters": 50,
+  "gpus": [
+    {
+      "index": 0,
+      "name": "NVIDIA GeForce RTX 3060",
+      "smi_before": {
+        "name": "NVIDIA GeForce RTX 3060",
+        "pci.device_id": "0x250410DE",
+        "vbios_version": "94.06.2f.40.95",
+        "driver_version": "621.24",
+        "temperature.gpu": "37.62",
+        "power.draw": "10.87",
+        "clocks.sm": "210",
+        "clocks.mem": "405",
+        "power.limit": "170.00"
+      },
+      "tflops": {
+        "fp32": 9.72,
+        "tf32": 13.59,
+        "fp16_acc32": 27.42,
+        "fp16_acc16": 27.47,
+        "bf16": 27.45
+      },
+      "rel_err": {
+        "fp32": 3.5063067317263205e-07,
+        "tf32": 0.00030875286352966404,
+        "fp16_acc32": 0.0005130414324897677,
+        "fp16_acc16": 0.0005130414324897677,
+        "bf16": 0.004272211531632257
+      },
+      "smi_after": {
+        "name": "NVIDIA GeForce RTX 3060",
+        "pci.device_id": "0x250410DE",
+        "vbios_version": "94.06.2f.40.95",
+        "driver_version": "621.24",
+        "temperature.gpu": "50.22",
+        "power.draw": "128.80",
+        "clocks.sm": "1957",
+        "clocks.mem": "7301",
+        "power.limit": "170.00"
+      }
+    }
+  ]
+}

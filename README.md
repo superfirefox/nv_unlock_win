@@ -7,6 +7,8 @@
 > - **RTX 4080** (AD103, `10de:2704`) works on Windows 11 + UEFI loader **0.2.12**, driver 617.42 — FP16 98.6→160.4 TFLOPS (+63%), BF16 98.4→163.7 (+66%) ([#3](https://github.com/mirabarukaso/nv_unlock_win/issues/3)). Needs `rtx4080_experimental=1` and an **exact** PCI BDF in `targets` (not `all`). Details: **[docs/RTX40_Ada.md](docs/RTX40_Ada.md)**.
 > - **RTX 4090** (AD102, `10de:2684`) — **needs re-verification**. Loader printed `AD102 FEAT UNLOCKED` with `SS0=88888888` `SS1=8`. Windows started. Published Windows GEMM numbers are **withdrawn** pending a re-benchmark (unlocked 4080 0.2.12 MMA already exceeds the old figures). Config support for base ID `2684` is unchanged.
 
+> **RTX 3060 12 GB on a legacy AMD 990FX board (Windows 10):** community notes for the post-FLR GOP/console hang, the `reconnect_mode=none_stub` workaround, the required BIOS settings, and before/after benchmarks are in **[docs/rtx3060-990fx/README.md](docs/rtx3060-990fx/README.md)** (also [Italian](docs/rtx3060-990fx/README.it.md) and [Hungarian](docs/rtx3060-990fx/README.hu.md)).
+
 [中文README](README_zh.md)
 
 # GPU Unlock UEFI loader (Windows)
