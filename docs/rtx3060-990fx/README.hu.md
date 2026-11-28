@@ -35,7 +35,7 @@ gyorsabbak lettek:
 | FP16 FP32-es akkumulációval | 27,42 | 47,15 | +71,9% |
 | BF16 | 27,45 | 48,30 | +76,0% |
 
-A számok TFLOPS-ban, azaz másodpercenként milliárd műveletben értendők, és egy
+A számok TFLOPS-ban, azaz másodpercenként billió (ezermilliárd) műveletben értendők, és egy
 8192 x 8192-es mátrixszorzás méréséből származnak. Azért számítanak, mert
 ugyanazok a számítások, amelyeket a mesterséges intelligencia programjai
 használnak. A pontosság nem romlik: a numerikus hiba előtte és utána azonos.

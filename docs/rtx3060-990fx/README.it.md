@@ -35,7 +35,7 @@ più veloci:
 | FP16 con accumulo FP32 | 27,42 | 47,15 | +71,9% |
 | BF16 | 27,45 | 48,30 | +76,0% |
 
-I numeri sono in TFLOPS, cioè miliardi di operazioni al secondo, misurati con
+I numeri sono in TFLOPS, cioè migliaia di miliardi di operazioni al secondo, misurati con
 una moltiplicazione di matrici 8192 x 8192. Contano perché sono gli stessi
 calcoli che usano i programmi di intelligenza artificiale. La precisione non
 peggiora: l'errore numerico è identico prima e dopo.
