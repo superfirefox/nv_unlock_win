@@ -73,6 +73,7 @@ struct tu_work {
   BOOLEAN                            SecStarted;
   BOOLEAN                            Quiesced;
   BOOLEAN                            SkipFlr;
+  UINTN                              ReconnectMode;
   BOOLEAN                            Published;
   BOOLEAN                            PayloadVerified;
   struct firmware                    BooterFw;
@@ -927,7 +928,10 @@ ampere_flr (
     if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK) {
       return GU_DIAG (-EIO);
     }
-    (VOID)TuPciReconnectDisplay (w->Gpu != NULL ? w->Gpu->Handle : NULL);
+    (VOID)TuPciReconnectDisplay (
+            w->Gpu != NULL ? w->Gpu->Handle : NULL,
+            w->ReconnectMode
+            );
     ss0 = rd (w, GU_FEAT_SS0_OFFSET);
     ss1 = rd (w, GU_FEAT_SS1_OFFSET);
     plm = rd (w, GU_FEAT_PLM_OFFSET);
@@ -935,6 +939,7 @@ ampere_flr (
       "post-GOP-reconnect: SS0=%#x SS1=%#x PLM=%#x (skip_flr)\n",
       ss0, ss1, plm
       );
+    TuLogFlush ();
     if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK) {
       return GU_DIAG (-EIO);
     }
@@ -1000,7 +1005,10 @@ ampere_flr (
     return GU_DIAG (-EIO);
   }
 
-  (VOID)TuPciReconnectDisplay (w->Gpu != NULL ? w->Gpu->Handle : NULL);
+  (VOID)TuPciReconnectDisplay (
+          w->Gpu != NULL ? w->Gpu->Handle : NULL,
+          w->ReconnectMode
+          );
   ss0 = rd (w, GU_FEAT_SS0_OFFSET);
   ss1 = rd (w, GU_FEAT_SS1_OFFSET);
   plm = rd (w, GU_FEAT_PLM_OFFSET);
@@ -1008,6 +1016,7 @@ ampere_flr (
     "post-GOP-reconnect: SS0=%#x SS1=%#x PLM=%#x\n",
     ss0, ss1, plm
     );
+  TuLogFlush ();
   if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK) {
     return GU_DIAG (-EIO);
   }
@@ -1152,7 +1161,10 @@ TuAmpereUnlockGpu (
   w->Gpu         = Gpu;
   w->PciIo       = Gpu->PciIo;
   w->BarIndex    = Gpu->BarIndex;
-  w->SkipFlr     = (Config != NULL && Config->SkipFlr);
+  w->SkipFlr       = (Config != NULL && Config->SkipFlr);
+  w->ReconnectMode = (Config != NULL) ?
+                     (UINTN)Config->ReconnectMode :
+                     (UINTN)TuReconnectRecursive;
   if (w->SkipFlr) {
     GU_NOTE ("skip_flr=1 enabled (experimental): FLR will be skipped after selectors\n");
   }

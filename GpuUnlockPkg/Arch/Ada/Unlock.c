@@ -77,6 +77,7 @@ struct tu_work {
   BOOLEAN                            SecHaltVerified;
   BOOLEAN                            Quiesced;
   BOOLEAN                            SkipFlr;
+  UINTN                              ReconnectMode;
   BOOLEAN                            Published;
   BOOLEAN                            PayloadVerified;
   BOOLEAN                            PermissionSaved;
@@ -1102,7 +1103,10 @@ ada_flr (
       return GU_DIAG (-EIO);
     }
     /* Still reconnect so chainload has a live GOP after driver_release. */
-    (VOID)TuPciReconnectDisplay (w->Gpu != NULL ? w->Gpu->Handle : NULL);
+    (VOID)TuPciReconnectDisplay (
+            w->Gpu != NULL ? w->Gpu->Handle : NULL,
+            w->ReconnectMode
+            );
     ss0 = rd (w, GU_FEAT_SS0_OFFSET);
     ss1 = rd (w, GU_FEAT_SS1_OFFSET);
     plm = rd (w, GU_FEAT_PLM_OFFSET);
@@ -1110,6 +1114,7 @@ ada_flr (
       "post-GOP-reconnect: SS0=%#x SS1=%#x PLM=%#x (skip_flr)\n",
       ss0, ss1, plm
       );
+    TuLogFlush ();
     if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK) {
       return GU_DIAG (-EIO);
     }
@@ -1186,7 +1191,10 @@ ada_flr (
    * TOTORONG AD103 Windows unlocker: reconnect GOP after FLR, observe
    * selectors again, then the loader StartImages the preloaded bootmgfw.
    */
-  (VOID)TuPciReconnectDisplay (w->Gpu != NULL ? w->Gpu->Handle : NULL);
+  (VOID)TuPciReconnectDisplay (
+          w->Gpu != NULL ? w->Gpu->Handle : NULL,
+          w->ReconnectMode
+          );
   ss0 = rd (w, GU_FEAT_SS0_OFFSET);
   ss1 = rd (w, GU_FEAT_SS1_OFFSET);
   plm = rd (w, GU_FEAT_PLM_OFFSET);
@@ -1194,6 +1202,7 @@ ada_flr (
     "post-GOP-reconnect: SS0=%#x SS1=%#x PLM=%#x\n",
     ss0, ss1, plm
     );
+  TuLogFlush ();
   if (ss0 != GU_SS0_UNLOCK || ss1 != GU_SS1_UNLOCK) {
     return GU_DIAG (-EIO);
   }
@@ -1383,7 +1392,10 @@ TuAdaUnlockGpu (
   w->Gpu         = Gpu;
   w->PciIo       = Gpu->PciIo;
   w->BarIndex    = Gpu->BarIndex;
-  w->SkipFlr     = (Config != NULL && Config->SkipFlr);
+  w->SkipFlr       = (Config != NULL && Config->SkipFlr);
+  w->ReconnectMode = (Config != NULL) ?
+                     (UINTN)Config->ReconnectMode :
+                     (UINTN)TuReconnectRecursive;
   if (w->SkipFlr) {
     GU_NOTE ("skip_flr=1 enabled (experimental): FLR will be skipped after selectors\n");
   }

@@ -19,6 +19,11 @@ _Static_assert (
   );
 
 _Static_assert (
+  OFFSET_OF (TU_CONFIG, ReconnectMode) > OFFSET_OF (TU_CONFIG, BootTimeoutSec),
+  "ReconnectMode must stay the last TU_CONFIG field (stale-object ABI)"
+  );
+
+_Static_assert (
   OFFSET_OF (TU_CONFIG, SkipFlr) < OFFSET_OF (TU_CONFIG, Targets),
   "SkipFlr must stay before Targets"
   );

@@ -1190,6 +1190,16 @@ PickTarget (
   if (Count == 1) {
     return 0;
   }
+  /*
+   * reconnect_mode=none hands Windows a card with no GOP and clears ConOut:
+   * drawing this menu would dereference a NULL ConOut. Start the first entry
+   * (Windows Boot Manager) instead, exactly like the expired-timer path.
+   */
+  if ((gST == NULL) || (gST->ConOut == NULL)) {
+    GU_NOTE ("boot list: no ConOut, auto-start entry 1\n");
+    TuLogFlush ();
+    return 0;
+  }
   Selected   = 0;
   NormalAttr = gST->ConOut->Mode->Attribute;
   if (NormalAttr == 0) {

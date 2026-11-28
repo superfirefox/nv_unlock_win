@@ -41,6 +41,17 @@ typedef enum {
   TuActionEmergency
 } TU_ACTION;
 
+/*
+ * What the loader does with the GPU after the FLR (reconnect_mode in
+ * config.ini). Recursive is the historical ConnectController(..., TRUE)
+ * behaviour and stays the default.
+ */
+typedef enum {
+  TuReconnectRecursive = 0,
+  TuReconnectNonRecursive,
+  TuReconnectNone
+} TU_RECONNECT_MODE;
+
 typedef struct {
   TU_ACTION    DefaultAction;
   UINTN        TimeoutSec;
@@ -62,6 +73,10 @@ typedef struct {
    * tools/Build-GpuUnlockEfi.ps1 full rebuild on input change.
    */
   UINTN        BootTimeoutSec;
+  /* Last field: appended after BootTimeoutSec so older objects keep their
+   * offsets. 0 == TuReconnectRecursive, the pre-existing behaviour.
+   */
+  TU_RECONNECT_MODE  ReconnectMode;
 } TU_CONFIG;
 
 VOID

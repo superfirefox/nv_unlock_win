@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "TuCompat.h"
 #include "TuArch.h"
+#include "TuConfig.h"
 #include "TuPci.h"
 
 #include <IndustryStandard/Pci.h>
@@ -1062,31 +1063,177 @@ TuPciDisconnectDisplay (
  * TOTORONG AD103 Windows unlocker / working #92 handoff: after FLR, reconnect
  * the GPU so NVIDIA GOP (and console children) bind again before StartImage.
  * Best-effort; unlock selectors are observed separately by the Ada path.
+ *
+ * Mode (TU_RECONNECT_MODE) selects how much of the connect tree is walked.
+ * This board (#70, 3060 GA106 / AMI) hangs inside the recursive
+ * ConnectController walk after the FLR: every step is logged and flushed
+ * first, so the session log shows the last step that started.
  */
+STATIC
+CONST CHAR8 *
+TuPciReconnectModeName (
+  IN UINTN  Mode
+  )
+{
+  switch (Mode) {
+    case TuReconnectNonRecursive:
+      return "nonrecursive";
+    case TuReconnectNone:
+      return "none";
+    default:
+      return "recursive";
+  }
+}
+
 EFI_STATUS
 TuPciReconnectDisplay (
-  IN EFI_HANDLE  GpuHandle
+  IN EFI_HANDLE  GpuHandle,
+  IN UINTN       Mode
   )
 {
   EFI_STATUS                       Status;
   EFI_HANDLE                       *Handles;
   UINTN                            Count;
   UINTN                            Index;
+  UINTN                            GopCount;
   EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *Out;
 
   if (GpuHandle == NULL) {
     return EFI_INVALID_PARAMETER;
   }
 
-  GU_NOTE ("post-FLR: reconnect GOP begin handle=%p\n", GpuHandle);
-  Status = gBS->ConnectController (GpuHandle, NULL, NULL, TRUE);
   GU_NOTE (
-    "post-FLR: ConnectController GPU status=0x%lx\n",
-    (UINTN)Status
+    "post-FLR: reconnect begin handle=%p mode=%a\n",
+    GpuHandle,
+    TuPciReconnectModeName (Mode)
     );
+  TuLogFlush ();
+
+  if (Mode == TuReconnectNone) {
+    /*
+     * No ConnectController and no GOP: hand the card to Windows as-is and let
+     * the stock driver initialise it. gST->ConOut pointed at the TextOut/GOP
+     * tree we just disconnected; writing through it after the FLR would poke
+     * a card that is still halted, so drop it. Every TuPrint/TuShow/TuLog
+     * call already checks ConOut != NULL.
+     */
+    if ((gST != NULL) && (gST->ConOut != NULL)) {
+      GU_NOTE ("post-FLR: reconnect none: clearing ConOut (no GOP console)\n");
+      gST->ConOut = NULL;
+      TuLogFlush ();
+    }
+    GU_NOTE ("post-FLR: reconnect done mode=none (no GOP, chainload next)\n");
+    TuLogFlush ();
+    return EFI_SUCCESS;
+  }
+
+  if (Mode == TuReconnectNonRecursive) {
+    GU_NOTE ("post-FLR: step1 ConnectController GPU recursive=FALSE begin\n");
+    TuLogFlush ();
+    Status = gBS->ConnectController (GpuHandle, NULL, NULL, FALSE);
+    GU_NOTE (
+      "post-FLR: step1 ConnectController GPU recursive=FALSE status=0x%lx\n",
+      (UINTN)Status
+      );
+    TuLogFlush ();
+
+    /*
+     * Connect only the GOP child: start the drivers bound to each
+     * GraphicsOutput handle under this GPU, again non-recursively. The
+     * recursive walk from the GPU handle is what hangs on this board.
+     */
+    Handles  = NULL;
+    Count    = 0;
+    GopCount = 0;
+    Status   = gBS->LocateHandleBuffer (
+                      ByProtocol,
+                      &gEfiGraphicsOutputProtocolGuid,
+                      NULL,
+                      &Count,
+                      &Handles
+                      );
+    if (!EFI_ERROR (Status) && (Handles != NULL)) {
+      for (Index = 0; Index < Count; Index++) {
+        if (!TuPciHandleUnderGpu (GpuHandle, Handles[Index])) {
+          continue;
+        }
+        GopCount++;
+        GU_NOTE ("post-FLR: step2 connect GOP child %p begin\n", Handles[Index]);
+        TuLogFlush ();
+        Status = gBS->ConnectController (Handles[Index], NULL, NULL, FALSE);
+        GU_NOTE (
+          "post-FLR: step2 connect GOP child %p status=0x%lx\n",
+          Handles[Index],
+          (UINTN)Status
+          );
+        TuLogFlush ();
+      }
+      FreePool (Handles);
+    }
+    GU_NOTE ("post-FLR: step2 GOP children seen=%u\n", GopCount);
+    TuLogFlush ();
+
+    /*
+     * Prefer the TextOut just created under the GPU over the old console
+     * instance: the latter may still forward to the disconnected TextOut.
+     */
+    if (gST != NULL) {
+      Handles = NULL;
+      Count   = 0;
+      Status  = gBS->LocateHandleBuffer (
+                       ByProtocol,
+                       &gEfiSimpleTextOutProtocolGuid,
+                       NULL,
+                       &Count,
+                       &Handles
+                       );
+      if (!EFI_ERROR (Status) && (Handles != NULL)) {
+        for (Index = 0; Index < Count; Index++) {
+          if (!TuPciHandleUnderGpu (GpuHandle, Handles[Index])) {
+            continue;
+          }
+          Out = NULL;
+          if (!EFI_ERROR (
+                 gBS->HandleProtocol (
+                        Handles[Index],
+                        &gEfiSimpleTextOutProtocolGuid,
+                        (VOID **)&Out
+                        )) &&
+              (Out != NULL))
+          {
+            GU_NOTE (
+              "post-FLR: rebind ConOut to GPU TextOut handle=%p begin\n",
+              Handles[Index]
+              );
+            TuLogFlush ();
+            gST->ConsoleOutHandle = Handles[Index];
+            gST->ConOut           = Out;
+            GU_NOTE (
+              "post-FLR: rebind ConOut to GPU TextOut handle=%p done\n",
+              Handles[Index]
+              );
+            TuLogFlush ();
+            break;
+          }
+        }
+        FreePool (Handles);
+      }
+    }
+  } else {
+    GU_NOTE ("post-FLR: step1 ConnectController GPU recursive=TRUE begin\n");
+    TuLogFlush ();
+    Status = gBS->ConnectController (GpuHandle, NULL, NULL, TRUE);
+    GU_NOTE (
+      "post-FLR: step1 ConnectController GPU recursive=TRUE status=0x%lx\n",
+      (UINTN)Status
+      );
+    TuLogFlush ();
+  }
 
   /* Recursive connect above should rebind children; nudge console if cleared. */
   if ((gST != NULL) && (gST->ConOut == NULL)) {
+    GU_NOTE ("post-FLR: ConOut is NULL; restoring console begin\n");
+    TuLogFlush ();
     Out = NULL;
     if ((gST->ConsoleOutHandle != NULL) &&
         !EFI_ERROR (
@@ -1099,6 +1246,7 @@ TuPciReconnectDisplay (
     {
       gST->ConOut = Out;
       GU_NOTE ("post-FLR: restored ConOut from ConsoleOutHandle\n");
+      TuLogFlush ();
     } else {
       Handles = NULL;
       Count   = 0;
@@ -1123,6 +1271,7 @@ TuPciReconnectDisplay (
             gST->ConsoleOutHandle = Handles[Index];
             gST->ConOut           = Out;
             GU_NOTE ("post-FLR: rebound ConOut handle=%p\n", Handles[Index]);
+            TuLogFlush ();
             break;
           }
         }
@@ -1131,8 +1280,11 @@ TuPciReconnectDisplay (
     }
   }
 
+  GU_NOTE ("post-FLR: reconnect stall begin\n");
+  TuLogFlush ();
   gBS->Stall (100000);
-  GU_NOTE ("post-FLR: reconnect GOP done\n");
+  GU_NOTE ("post-FLR: reconnect done mode=%a\n", TuPciReconnectModeName (Mode));
+  TuLogFlush ();
   return EFI_SUCCESS;
 }
 

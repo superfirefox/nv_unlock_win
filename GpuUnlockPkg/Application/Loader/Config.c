@@ -35,6 +35,22 @@ TuConfigRemember (
   mSeenConfigCount++;
 }
 
+STATIC
+CONST CHAR8 *
+TuConfigReconnectModeName (
+  IN TU_RECONNECT_MODE  Mode
+  )
+{
+  switch (Mode) {
+    case TuReconnectNonRecursive:
+      return "nonrecursive";
+    case TuReconnectNone:
+      return "none";
+    default:
+      return "recursive";
+  }
+}
+
 VOID
 TuConfigLogValues (
   IN CONST TU_CONFIG  *Config
@@ -47,12 +63,13 @@ TuConfigLogValues (
   }
   TuLog (
     NULL,
-    "config: effective default=%a timeout_sec=%u boot_timeout_sec=%u verbose=%u skip_flr=%u targets=%a\n",
+    "config: effective default=%a timeout_sec=%u boot_timeout_sec=%u verbose=%u skip_flr=%u reconnect_mode=%a targets=%a\n",
     (Config->DefaultAction == TuActionInject) ? "inject" : "skip",
     Config->TimeoutSec,
     Config->BootTimeoutSec,
     (UINTN)Config->Verbose,
     (UINTN)Config->SkipFlr,
+    TuConfigReconnectModeName (Config->ReconnectMode),
     Config->Targets
     );
 }
@@ -68,6 +85,7 @@ TuConfigInitDefaults (
   Config->TimeoutSec     = 20;
   Config->BootTimeoutSec = 36;
   Config->Verbose        = FALSE;
+  Config->ReconnectMode  = TuReconnectRecursive;
   AsciiStrCpyS (Config->Targets, sizeof (Config->Targets), "all");
 }
 
@@ -136,6 +154,18 @@ ApplyKey (
     Config->Rtx4090dExperimental = (Value[0] != '0');
   } else if (AsciiStriCmp (Key, "skip_flr") == 0) {
     Config->SkipFlr = (Value[0] != '0');
+  } else if (AsciiStriCmp (Key, "reconnect_mode") == 0) {
+    if (AsciiStriCmp (Value, "none") == 0) {
+      Config->ReconnectMode = TuReconnectNone;
+    } else if ((AsciiStriCmp (Value, "nonrecursive") == 0) ||
+               (AsciiStriCmp (Value, "non-recursive") == 0) ||
+               (AsciiStriCmp (Value, "non_recursive") == 0))
+    {
+      Config->ReconnectMode = TuReconnectNonRecursive;
+    } else {
+      /* Unknown values fall back to the compatible behaviour. */
+      Config->ReconnectMode = TuReconnectRecursive;
+    }
   }
 }
 
