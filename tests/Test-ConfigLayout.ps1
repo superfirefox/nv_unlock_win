@@ -13,8 +13,7 @@ $pkgInclude = Join-Path $repo 'GpuUnlockPkg\Include'
 if (-not $Edk2Path) {
     foreach ($candidate in @(
             (Join-Path $repo 'edk2'),
-            (Join-Path (Split-Path -Parent $repo) 'edk2'),
-            'E:\NVIDIA-UNLOCK-TOOLS\edk2'
+            (Join-Path (Split-Path -Parent $repo) 'edk2')
         )) {
         if (Test-Path (Join-Path $candidate 'MdePkg\Include\Uefi.h')) {
             $Edk2Path = $candidate
