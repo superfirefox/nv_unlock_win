@@ -126,11 +126,18 @@ TuPciDisconnectDisplay (
 
 /* After FLR (or skip_flr): reconnect the GPU so NVIDIA GOP (and console
  * children) bind again before StartImage. Mirrors TOTORONG AD103 handoff.
- * Mode is a TU_RECONNECT_MODE: recursive / nonrecursive / none. */
+ * Mode is a TU_RECONNECT_MODE: recursive / nonrecursive / none / none_stub. */
 EFI_STATUS
 TuPciReconnectDisplay (
   IN EFI_HANDLE  GpuHandle,
   IN UINTN       Mode
+  );
+
+/* TRUE when gST->ConOut is the no-op console installed by none_stub.
+ * Callers that draw or wait for keys must treat it like a missing console. */
+BOOLEAN
+TuPciConsoleIsStub (
+  VOID
   );
 
 /* Initiate PCIe Function Level Reset; requires DEVCAP.FLR, waits for TRPND

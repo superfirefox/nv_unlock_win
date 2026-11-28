@@ -1060,6 +1060,229 @@ TuPciDisconnectDisplay (
 }
 
 /*
+ * none_stub console: a valid EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL that accepts
+ * every call and draws nothing. Windows Boot Manager/winload dereference
+ * gST->ConOut during handoff; the old none mode left it NULL after the FLR,
+ * and this board stopped there without ever entering the kernel.
+ *
+ * The Windows-GPU-UNLOCK headless handoff that does boot Windows never
+ * clears ConOut: handoff.c preloads bootmgfw before release and starts it
+ * after, while prepare-console.c keeps gST->ConOut/StdErr alive and verifies
+ * the same pointers before StartImage (it only detaches the RTX children
+ * underneath). On a single-GPU board there is no second console to keep, so
+ * this stub is the equivalent "always valid, never touches the dead GPU"
+ * object. No GOP is provided, matching that proven handoff with no RTX GOP.
+ */
+STATIC EFI_SIMPLE_TEXT_OUTPUT_MODE      mStubMode;
+STATIC EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  mStubOut;
+STATIC EFI_HANDLE                       mStubConsoleHandle = NULL;
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextReset (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN BOOLEAN                          ExtendedVerification
+  )
+{
+  (VOID)This;
+  (VOID)ExtendedVerification;
+  mStubMode.Mode         = 0;
+  mStubMode.CursorColumn = 0;
+  mStubMode.CursorRow    = 0;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextOutputString (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN CHAR16                           *String
+  )
+{
+  (VOID)This;
+  (VOID)String;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextTestString (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN CHAR16                           *String
+  )
+{
+  (VOID)This;
+  (VOID)String;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextQueryMode (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN UINTN                            ModeNumber,
+  OUT UINTN                           *Columns,
+  OUT UINTN                           *Rows
+  )
+{
+  (VOID)This;
+  if (ModeNumber != 0) {
+    return EFI_UNSUPPORTED;
+  }
+  if (Columns != NULL) {
+    *Columns = 80;
+  }
+  if (Rows != NULL) {
+    *Rows = 25;
+  }
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextSetMode (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN UINTN                            ModeNumber
+  )
+{
+  (VOID)This;
+  if (ModeNumber != 0) {
+    return EFI_UNSUPPORTED;
+  }
+  mStubMode.Mode         = 0;
+  mStubMode.CursorColumn = 0;
+  mStubMode.CursorRow    = 0;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextSetAttribute (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN UINTN                            Attribute
+  )
+{
+  (VOID)This;
+  mStubMode.Attribute = (INT32)Attribute;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextClearScreen (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This
+  )
+{
+  (VOID)This;
+  mStubMode.CursorColumn = 0;
+  mStubMode.CursorRow    = 0;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextSetCursorPosition (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN UINTN                            Column,
+  IN UINTN                            Row
+  )
+{
+  (VOID)This;
+  mStubMode.CursorColumn = (INT32)Column;
+  mStubMode.CursorRow    = (INT32)Row;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+EFIAPI
+TuStubTextEnableCursor (
+  IN EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL  *This,
+  IN BOOLEAN                          Visible
+  )
+{
+  (VOID)This;
+  mStubMode.CursorVisible = Visible;
+  return EFI_SUCCESS;
+}
+
+STATIC
+EFI_STATUS
+TuPciInstallConsoleStub (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+
+  if ((gST == NULL) || (gBS == NULL)) {
+    return EFI_NOT_READY;
+  }
+
+  if (mStubConsoleHandle == NULL) {
+    ZeroMem (&mStubOut, sizeof (mStubOut));
+    ZeroMem (&mStubMode, sizeof (mStubMode));
+    mStubMode.MaxMode       = 1;
+    mStubMode.Mode          = 0;
+    mStubMode.Attribute     = EFI_LIGHTGRAY | EFI_BACKGROUND_BLACK;
+    mStubMode.CursorVisible = FALSE;
+
+    mStubOut.Reset              = TuStubTextReset;
+    mStubOut.OutputString       = TuStubTextOutputString;
+    mStubOut.TestString         = TuStubTextTestString;
+    mStubOut.QueryMode          = TuStubTextQueryMode;
+    mStubOut.SetMode            = TuStubTextSetMode;
+    mStubOut.SetAttribute       = TuStubTextSetAttribute;
+    mStubOut.ClearScreen        = TuStubTextClearScreen;
+    mStubOut.SetCursorPosition  = TuStubTextSetCursorPosition;
+    mStubOut.EnableCursor       = TuStubTextEnableCursor;
+    mStubOut.Mode               = &mStubMode;
+
+    Status = gBS->InstallMultipleProtocolInterfaces (
+                    &mStubConsoleHandle,
+                    &gEfiSimpleTextOutProtocolGuid,
+                    &mStubOut,
+                    NULL
+                    );
+    if (EFI_ERROR (Status)) {
+      mStubConsoleHandle = NULL;
+      return Status;
+    }
+  }
+
+  /* Rebind on both the table and the handle the firmware/Windows may read. */
+  gST->ConsoleOutHandle    = mStubConsoleHandle;
+  gST->ConOut              = &mStubOut;
+  gST->StandardErrorHandle = mStubConsoleHandle;
+  gST->StdErr              = &mStubOut;
+
+  /* The System Table has a CRC32 over Hdr.HeaderSize; changing ConOut/StdErr
+   * without recomputing it leaves Windows with an invalid table. */
+  gST->Hdr.CRC32 = 0;
+  Status = gBS->CalculateCrc32 (gST, gST->Hdr.HeaderSize, &gST->Hdr.CRC32);
+  return Status;
+}
+
+BOOLEAN
+TuPciConsoleIsStub (
+  VOID
+  )
+{
+  return (BOOLEAN)(
+                   (mStubConsoleHandle != NULL) &&
+                   (gST != NULL) &&
+                   (gST->ConOut == &mStubOut)
+                   );
+}
+
+/*
  * TOTORONG AD103 Windows unlocker / working #92 handoff: after FLR, reconnect
  * the GPU so NVIDIA GOP (and console children) bind again before StartImage.
  * Best-effort; unlock selectors are observed separately by the Ada path.
@@ -1080,6 +1303,8 @@ TuPciReconnectModeName (
       return "nonrecursive";
     case TuReconnectNone:
       return "none";
+    case TuReconnectNoneStub:
+      return "none_stub";
     default:
       return "recursive";
   }
@@ -1108,6 +1333,32 @@ TuPciReconnectDisplay (
     TuPciReconnectModeName (Mode)
     );
   TuLogFlush ();
+
+  if (Mode == TuReconnectNoneStub) {
+    /*
+     * No ConnectController and no GOP, exactly like none. The difference is
+     * that the handoff keeps a valid ConOut/StdErr: install a no-op
+     * SimpleTextOut on its own handle, bind it into the System Table and
+     * recompute the table CRC. Windows Boot Manager is documented to use
+     * ConOut; a NULL pointer stopped this board before the kernel.
+     */
+    GU_NOTE ("post-FLR: reconnect none_stub: install no-op ConOut/StdErr begin\n");
+    TuLogFlush ();
+    Status = TuPciInstallConsoleStub ();
+    GU_NOTE (
+      "post-FLR: reconnect none_stub: install status=0x%lx handle=%p ConOut=%p\n",
+      (UINTN)Status,
+      mStubConsoleHandle,
+      (gST != NULL) ? gST->ConOut : NULL
+      );
+    TuLogFlush ();
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+    GU_NOTE ("post-FLR: reconnect done mode=none_stub (stub console, no GOP, chainload next)\n");
+    TuLogFlush ();
+    return EFI_SUCCESS;
+  }
 
   if (Mode == TuReconnectNone) {
     /*

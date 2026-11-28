@@ -49,7 +49,14 @@ typedef enum {
 typedef enum {
   TuReconnectRecursive = 0,
   TuReconnectNonRecursive,
-  TuReconnectNone
+  TuReconnectNone,
+  /*
+   * Like none (no ConnectController, no GOP), but gST->ConOut/StdErr point at
+   * an installed no-op EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL instead of NULL.
+   * Windows Boot Manager is documented to dereference ConOut; a NULL there
+   * stops the handoff before the kernel. The old none stays unchanged.
+   */
+  TuReconnectNoneStub
 } TU_RECONNECT_MODE;
 
 typedef struct {

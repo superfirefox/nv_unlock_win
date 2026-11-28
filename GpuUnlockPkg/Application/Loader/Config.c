@@ -46,6 +46,8 @@ TuConfigReconnectModeName (
       return "nonrecursive";
     case TuReconnectNone:
       return "none";
+    case TuReconnectNoneStub:
+      return "none_stub";
     default:
       return "recursive";
   }
@@ -155,7 +157,12 @@ ApplyKey (
   } else if (AsciiStriCmp (Key, "skip_flr") == 0) {
     Config->SkipFlr = (Value[0] != '0');
   } else if (AsciiStriCmp (Key, "reconnect_mode") == 0) {
-    if (AsciiStriCmp (Value, "none") == 0) {
+    if ((AsciiStriCmp (Value, "none_stub") == 0) ||
+        (AsciiStriCmp (Value, "none-stub") == 0) ||
+        (AsciiStriCmp (Value, "nonestub") == 0))
+    {
+      Config->ReconnectMode = TuReconnectNoneStub;
+    } else if (AsciiStriCmp (Value, "none") == 0) {
       Config->ReconnectMode = TuReconnectNone;
     } else if ((AsciiStriCmp (Value, "nonrecursive") == 0) ||
                (AsciiStriCmp (Value, "non-recursive") == 0) ||
