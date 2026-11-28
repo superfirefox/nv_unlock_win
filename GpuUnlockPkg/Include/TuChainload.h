@@ -18,7 +18,8 @@ TuBootModeDetect (
 EFI_STATUS
 TuChainloadWindows (
   IN EFI_HANDLE    ImageHandle,
-  IN TU_BOOT_MODE  Mode
+  IN TU_BOOT_MODE  Mode,
+  IN UINTN         BootTimeoutSec
   );
 
 /* TOTORONG AD103 / Latence: LoadImage Windows Boot Manager before disconnect

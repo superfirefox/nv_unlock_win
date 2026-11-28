@@ -1144,6 +1144,8 @@ DrawBootList (
   IN CONST TU_BOOT_TARGET  *List,
   IN UINTN                 Count,
   IN UINTN                 Selected,
+  IN UINTN                 Remain,
+  IN BOOLEAN               Counting,
   IN UINTN                 NormalAttr
   )
 {
@@ -1152,7 +1154,11 @@ DrawBootList (
   gST->ConOut->ClearScreen (gST->ConOut);
   gST->ConOut->SetAttribute (gST->ConOut, NormalAttr);
   TuPrint (L"Select a boot target\r\n");
-  TuPrint (L"Up/Down, Enter to start, Esc for firmware\r\n\r\n");
+  TuPrint (L"Up/Down, Enter to start, Esc for firmware\r\n");
+  if (Counting) {
+    TuPrint (L"Auto-boot in %u sec (first entry); any key stops the timer\r\n", Remain);
+  }
+  TuPrint (L"\r\n");
   for (Index = 0; Index < Count; Index++) {
     DrawBootRow (Index == Selected, NormalAttr, List[Index].Title);
   }
@@ -1163,42 +1169,89 @@ STATIC
 INTN
 PickTarget (
   IN CONST TU_BOOT_TARGET  *List,
-  IN UINTN                 Count
+  IN UINTN                 Count,
+  IN UINTN                 TimeoutSec
   )
 {
   EFI_INPUT_KEY  Key;
   EFI_STATUS     Status;
+  EFI_EVENT      Events[2];
+  EFI_EVENT      Timer;
   UINTN          Index;
   UINTN          Selected;
   UINTN          NormalAttr;
+  UINTN          Remain;
+  BOOLEAN        Counting;
 
   if (Count == 0) {
     return -1;
+  }
+  /* A single entry starts immediately, no menu and no timer. */
+  if (Count == 1) {
+    return 0;
   }
   Selected   = 0;
   NormalAttr = gST->ConOut->Mode->Attribute;
   if (NormalAttr == 0) {
     NormalAttr = EFI_LIGHTGRAY | EFI_BACKGROUND_BLACK;
   }
+  Remain   = TimeoutSec;
+  Counting = (Remain != 0);
+  Timer    = NULL;
+  if (Counting) {
+    Status = gBS->CreateEvent (EVT_TIMER, TPL_CALLBACK, NULL, NULL, &Timer);
+    if (EFI_ERROR (Status)) {
+      Timer    = NULL;
+      Counting = FALSE;
+    }
+  }
   while (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
   }
   for (;;) {
-    DrawBootList (List, Count, Selected, NormalAttr);
-    Index  = 0;
-    Status = gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Index);
-    if (EFI_ERROR (Status)) {
+    DrawBootList (List, Count, Selected, Remain, Counting, NormalAttr);
+    if (Counting && (Remain == 0)) {
+      /* Timer expired: start the first entry, Windows Boot Manager. */
+      GU_NOTE ("boot choice timeout -> 1\n");
+      TuLogFlush ();
       gST->ConOut->SetAttribute (gST->ConOut, NormalAttr);
-      return -1;
+      TuShow (L"\r\nTimeout, starting %s.\r\n", List[0].Title);
+      gBS->CloseEvent (Timer);
+      return 0;
+    }
+    if (Counting) {
+      gBS->SetTimer (Timer, TimerRelative, 10000000);
+      Events[0] = gST->ConIn->WaitForKey;
+      Events[1] = Timer;
+      Status    = gBS->WaitForEvent (2, Events, &Index);
+      if (EFI_ERROR (Status)) {
+        break;
+      }
+      if (Index == 1) {
+        Remain--;
+        continue;
+      }
+    } else {
+      Index  = 0;
+      Status = gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Index);
+      if (EFI_ERROR (Status)) {
+        break;
+      }
     }
     Status = gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
     if (EFI_ERROR (Status)) {
       continue;
     }
     if (Key.ScanCode == SCAN_ESC) {
+      if (Timer != NULL) {
+        gBS->CloseEvent (Timer);
+      }
       gST->ConOut->SetAttribute (gST->ConOut, NormalAttr);
       return -1;
     }
     if ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) || (Key.UnicodeChar == CHAR_LINEFEED)) {
+      if (Timer != NULL) {
+        gBS->CloseEvent (Timer);
+      }
       gST->ConOut->SetAttribute (gST->ConOut, NormalAttr);
       return (INTN)Selected;
     }
@@ -1207,7 +1260,15 @@ PickTarget (
     } else if (Key.ScanCode == SCAN_DOWN) {
       Selected = (Selected + 1) % Count;
     }
+    /* Any key stops the countdown and leaves the choice to the user. */
+    Counting = FALSE;
   }
+
+  if (Timer != NULL) {
+    gBS->CloseEvent (Timer);
+  }
+  gST->ConOut->SetAttribute (gST->ConOut, NormalAttr);
+  return -1;
 }
 
 STATIC
@@ -1215,7 +1276,8 @@ EFI_STATUS
 ChainloadFromDiskList (
   IN EFI_HANDLE                Parent,
   IN EFI_HANDLE                SelfDevice,
-  IN EFI_DEVICE_PATH_PROTOCOL  *SelfPath
+  IN EFI_DEVICE_PATH_PROTOCOL  *SelfPath,
+  IN UINTN                     BootTimeoutSec
   )
 {
   EFI_STATUS      Status;
@@ -1240,7 +1302,7 @@ ChainloadFromDiskList (
     FreePool (List);
     return EFI_NOT_FOUND;
   }
-  Pick = PickTarget (List, Count);
+  Pick = PickTarget (List, Count, BootTimeoutSec);
   if (Pick < 0) {
     GU_NOTE ("boot choice=esc\n");
     TuLogFlush ();
@@ -1462,7 +1524,8 @@ TuChainloadPreload (
 EFI_STATUS
 TuChainloadWindows (
   IN EFI_HANDLE    ImageHandle,
-  IN TU_BOOT_MODE  Mode
+  IN TU_BOOT_MODE  Mode,
+  IN UINTN         BootTimeoutSec
   )
 {
   EFI_STATUS                 Status;
@@ -1523,7 +1586,7 @@ TuChainloadWindows (
   /* Mass storage only. A full PCI connect rebinds the NVIDIA GOP.
    * Class 0x01 covers NVMe and SATA. USB host controllers stay as they are.
    */
-  Status = ChainloadFromDiskList (ImageHandle, Loaded->DeviceHandle, SelfPath);
+  Status = ChainloadFromDiskList (ImageHandle, Loaded->DeviceHandle, SelfPath, BootTimeoutSec);
   if (!EFI_ERROR (Status) || (Status == EFI_ABORTED)) {
     return Status;
   }

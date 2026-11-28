@@ -11,9 +11,10 @@ TuConfigInitDefaults (
   )
 {
   ZeroMem (Config, sizeof (*Config));
-  Config->DefaultAction = TuActionSkip;
-  Config->TimeoutSec    = 20;
-  Config->Verbose       = FALSE;
+  Config->DefaultAction  = TuActionSkip;
+  Config->TimeoutSec     = 20;
+  Config->BootTimeoutSec = 36;
+  Config->Verbose        = FALSE;
   AsciiStrCpyS (Config->Targets, sizeof (Config->Targets), "all");
 }
 
@@ -63,6 +64,9 @@ ApplyKey (
     if (Config->TimeoutSec > 60) {
       Config->TimeoutSec = 60;
     }
+  } else if (AsciiStriCmp (Key, "boot_timeout_sec") == 0) {
+    /* 0 keeps the old behaviour: wait for a key with no time limit. */
+    Config->BootTimeoutSec = AsciiStrDecimalToUintn (Value);
   } else if (AsciiStriCmp (Key, "verbose") == 0) {
     Config->Verbose = (Value[0] != '0');
   } else if (AsciiStriCmp (Key, "targets") == 0) {

@@ -44,6 +44,7 @@ typedef enum {
 typedef struct {
   TU_ACTION    DefaultAction;
   UINTN        TimeoutSec;
+  UINTN        BootTimeoutSec;
   BOOLEAN      Verbose;
   BOOLEAN      NoChainload;
   BOOLEAN      ForceInject;

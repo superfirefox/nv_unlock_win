@@ -114,7 +114,7 @@ UefiMain (
     return EFI_SUCCESS;
   }
 
-  Status = TuChainloadWindows (ImageHandle, BootMode);
+  Status = TuChainloadWindows (ImageHandle, BootMode, Config.BootTimeoutSec);
   if (EFI_ERROR (Status)) {
     UINTN Index;
 
