@@ -229,8 +229,25 @@ targets=0000:01:00.0,0000:06:00.0
 ```
 
 `targets` takes a comma-separated list of exact BDFs (up to 127 characters).
-This section will be updated with the result. Until then, treat two-card
-unlock on this board as untested.
+
+**First two-card attempt (2026-12-01): RTX 3060 unlocked, RTX 3070 Ti
+failed cleanly.** The RTX 3060 unlocked as before. The RTX 3070 Ti stopped with
+`unlock 10de:2482 result=-5` before any MMIO write, so its feature registers
+stayed stock and Windows started normally with both cards:
+
+```
+Unlocking 0000:06:00.0 10de:2482 (Ampere)
+turing_unlock ERROR: failure ...\Arch\Ampere\Unlock.c:1231 TuAmpereUnlockGpu error=-5
+feat 10de:2482 plm=0xffffff8f ss0=0x11601114 ss1=0x7 ro=0x400080
+```
+
+The failing call is `TuPciEnableMmioMaster`: `PciIo->Attributes(Enable)` with
+`EFI_PCI_DEVICE_ENABLE`, which also asks for legacy I/O decode. The second
+GPU, behind its own bridge, most likely has no I/O window on this firmware, so
+the whole request is refused. The loader now asks for memory decode and bus
+master, adds I/O only when the device reports it as supported, and logs
+`pci enable: current=... supported=... wanted=...`. That build is the next
+test; this section will be updated with the result.
 
 `benchmarks/matmul_bench.py` now sets `CUDA_DEVICE_ORDER=PCI_BUS_ID`. Without
 it, PyTorch orders the cards fastest-first while `nvidia-smi` orders them by
