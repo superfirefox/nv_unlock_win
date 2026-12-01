@@ -1,0 +1,89 @@
+{
+  "when": "2026-12-01T22:25:34",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "size": 8192,
+  "iters": 50,
+  "gpus": [
+    {
+      "index": 0,
+      "name": "NVIDIA GeForce RTX 3060",
+      "smi_before": {
+        "name": "NVIDIA GeForce RTX 3060",
+        "pci.device_id": "0x250410DE",
+        "vbios_version": "94.06.2f.40.95",
+        "driver_version": "621.24",
+        "temperature.gpu": "43.38",
+        "power.draw": "13.87",
+        "clocks.sm": "210",
+        "clocks.mem": "405",
+        "power.limit": "170.00"
+      },
+      "tflops": {
+        "fp32": 9.2,
+        "tf32": 22.97,
+        "fp16_acc32": 45.68,
+        "fp16_acc16": 45.57,
+        "bf16": 46.55
+      },
+      "rel_err": {
+        "fp32": 3.5063067317263205E-07,
+        "tf32": 0.00030875286352966404,
+        "fp16_acc32": 0.0005130414324897677,
+        "fp16_acc16": 0.0005130414324897677,
+        "bf16": 0.004272211531632257
+      },
+      "smi_after": {
+        "name": "NVIDIA GeForce RTX 3060",
+        "pci.device_id": "0x250410DE",
+        "vbios_version": "94.06.2f.40.95",
+        "driver_version": "621.24",
+        "temperature.gpu": "53.88",
+        "power.draw": "166.24",
+        "clocks.sm": "1950",
+        "clocks.mem": "7301",
+        "power.limit": "170.00"
+      }
+    },
+    {
+      "index": 1,
+      "name": "NVIDIA GeForce RTX 3070 Ti",
+      "smi_before": {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "pci.device_id": "0x248210DE",
+        "vbios_version": "94.04.29.00.1c",
+        "driver_version": "621.24",
+        "temperature.gpu": "27.19",
+        "power.draw": "11.71",
+        "clocks.sm": "210",
+        "clocks.mem": "405",
+        "power.limit": "250.00"
+      },
+      "tflops": {
+        "fp32": 13.92,
+        "tf32": 21.6,
+        "fp16_acc32": 42.97,
+        "fp16_acc16": 42.96,
+        "bf16": 42.46
+      },
+      "rel_err": {
+        "fp32": 6.486202198697215E-07,
+        "tf32": 0.0003093798600229543,
+        "fp16_acc32": 0.0005130414324897677,
+        "fp16_acc16": 0.0005130414324897677,
+        "bf16": 0.004272211531632257
+      },
+      "smi_after": {
+        "name": "NVIDIA GeForce RTX 3070 Ti",
+        "pci.device_id": "0x248210DE",
+        "vbios_version": "94.04.29.00.1c",
+        "driver_version": "621.24",
+        "temperature.gpu": "36.47",
+        "power.draw": "213.30",
+        "clocks.sm": "1935",
+        "clocks.mem": "7801",
+        "power.limit": "250.00"
+      }
+    }
+  ]
+}

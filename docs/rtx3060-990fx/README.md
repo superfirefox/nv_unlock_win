@@ -185,6 +185,57 @@ The JSON files had the machine name removed. Run the benchmark with:
 python .\benchmarks\matmul_bench.py --out baseline.json
 ```
 
+## Second GPU: RTX 3070 Ti on the same board
+
+The machine later received a second card, a GeForce RTX 3070 Ti
+(`10de:2482`, GA104). Both cards sit in the x16 slots: the RTX 3060 at
+`0000:01:00.0` and the RTX 3070 Ti at `0000:06:00.0`. Both report an x16
+link in `nvidia-smi`.
+
+**Verified: unlock one card, leave the other stock.** With
+`targets=0000:01:00.0` the loader unlocks only the RTX 3060 and skips the
+other card. The relevant log lines (2026-12-01):
+
+```
+GA102 FEAT UNLOCKED
+unlock 10de:2504 result=0
+Skipping 0000:06:00.0 (not in targets)
+feat 10de:2504 plm=0xffffffff ss0=0x88888888 ss1=0x8 ro=0x0
+feat 10de:2482 plm=0xffffff8f ss0=0x11601114 ss1=0x7 ro=0x400080
+Starting preloaded Windows Boot Manager...
+```
+
+Windows started through `none_stub`, and the driver ran both cards. Measured in
+the same Windows session ([JSON](benchmarks/dualgpu_3060unlocked_3070ti_stock_20261201_2225.json)):
+
+| Workload | RTX 3060 (unlocked) | RTX 3070 Ti (stock) |
+| --- | ---: | ---: |
+| FP32 | 9.20 | 13.92 |
+| TF32 | 22.97 | 21.60 |
+| FP16, FP32 accumulate | 45.68 | 42.97 |
+| BF16 | 46.55 | 42.46 |
+
+Under load the unlocked RTX 3060 reached 166 W of its 170 W limit, and the
+stock RTX 3070 Ti reached 213 W of its 250 W limit. Each card stays within its
+own power limit; the PSU must handle both cards at their limits at the same
+time, unlocked or not.
+
+**Not yet verified: unlocking both cards.** Upstream lists the RTX 3070 Ti
+(`10de:2482`) as verified on another machine (FP16 GEMM +78%). On this board the
+next test is:
+
+```ini
+targets=0000:01:00.0,0000:06:00.0
+```
+
+`targets` takes a comma-separated list of exact BDFs (up to 127 characters).
+This section will be updated with the result. Until then, treat two-card
+unlock on this board as untested.
+
+`benchmarks/matmul_bench.py` now sets `CUDA_DEVICE_ORDER=PCI_BUS_ID`. Without
+it, PyTorch orders the cards fastest-first while `nvidia-smi` orders them by
+PCI bus, and the power and temperature readings end up on the wrong card.
+
 ## Firmware provenance and the extraction helper
 
 Use only firmware that comes from NVIDIA. The Ampere path in this tree uses the
@@ -251,9 +302,11 @@ trust an incremental build after a header change.
 - **Use official NVIDIA firmware only.** Extract it locally from an official
   package and verify the SHA-256. Do not redistribute NVIDIA firmware unless
   the license allows it.
-- **This is a single-GPU, single-board result.** Other 990FX boards, other BIOS
-  versions, other VBIOS versions, or a multi-GPU setup may behave differently.
-  The `none_stub` path exists because this machine has no second console.
+- **This is a single-board result.** Other 990FX boards, other BIOS versions,
+  or other VBIOS versions may behave differently. The `none_stub` path was
+  found with a single GPU. With two cards, unlocking one and leaving the other
+  stock is verified; unlocking both is not yet (see
+  [Second GPU](#second-gpu-rtx-3070-ti-on-the-same-board)).
 - **Secure Boot must be off.** The loader is unsigned. Do not disable the
   platform protections permanently; re-enable them when you are done testing.
 - **Do not use this on a laptop or on a GPU that drives the only display
@@ -270,6 +323,7 @@ trust an incremental build after a header change.
 | `benchmarks/matmul_bench.py` | Reproducible matmul benchmark |
 | `benchmarks/baseline_matmul_20261127_0933.json` | Stock measurements |
 | `benchmarks/unlocked_matmul_20261128_0455.json` | Unlocked measurements |
+| `benchmarks/dualgpu_3060unlocked_3070ti_stock_20261201_2225.json` | Two cards: RTX 3060 unlocked, RTX 3070 Ti stock |
 | `scripts/extract_run_firmware.py` | Safe extraction from an official `.run` |
 | `scripts/gpu_restart.ps1` | Generic `pnputil` device restart helper |
 

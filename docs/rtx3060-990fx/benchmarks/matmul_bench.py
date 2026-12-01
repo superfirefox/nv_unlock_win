@@ -9,8 +9,14 @@ temperature/power from nvidia-smi. No host name or user data is written.
 import argparse
 import datetime
 import json
+import os
 import subprocess
 import time
+
+# With more than one GPU, CUDA orders devices fastest-first while nvidia-smi
+# orders them by PCI bus. Without this, the nvidia-smi readings (power,
+# temperature, VBIOS) are attached to the wrong card.
+os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
 
 import torch
 
