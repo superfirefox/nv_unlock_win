@@ -6,6 +6,10 @@ the card (`GA102 FEAT UNLOCKED`, `SS0=0x88888888`, `SS1=0x8`,
 `PLM=0xffffffff`), but on this AMI firmware the usual post-FLR GOP reconnect
 hangs. `reconnect_mode=none_stub` gets Windows past the handoff.
 
+The same board now also unlocks a second card, an RTX 3070 Ti 16 GB
+(`10de:2482`), together with the RTX 3060: see
+[Second GPU](#second-gpu-rtx-3070-ti-on-the-same-board).
+
 This is not a universal fix. It is one verified combination. Read the
 [warnings](#warnings) before trying it.
 
@@ -246,8 +250,52 @@ The failing call is `TuPciEnableMmioMaster`: `PciIo->Attributes(Enable)` with
 GPU, behind its own bridge, most likely has no I/O window on this firmware, so
 the whole request is refused. The loader now asks for memory decode and bus
 master, adds I/O only when the device reports it as supported, and logs
-`pci enable: current=... supported=... wanted=...`. That build is the next
-test; this section will be updated with the result.
+`pci enable: current=... supported=... wanted=...`.
+
+**Second attempt with that fix (2026-12-01): both cards unlocked.** The log
+confirms the cause. The RTX 3060 supports I/O decode; the RTX 3070 Ti does not
+(`0x100` is missing from its supported mask), so only memory and bus master are
+requested for it:
+
+```
+Unlocking 0000:01:00.0 10de:2504 (Ampere)
+pci enable: current=0x718 supported=0x800000000007077b wanted=0x700
+GA102 FEAT UNLOCKED
+unlock 10de:2504 result=0
+Unlocking 0000:06:00.0 10de:2482 (Ampere)
+pci enable: current=0x200 supported=0x8000000000070663 wanted=0x600
+PCIe FLR complete: identity=0x248210de
+GA102 FEAT UNLOCKED
+unlock 10de:2482 result=0
+inject finished status=0
+feat 10de:2504 plm=0xffffffff ss0=0x88888888 ss1=0x8 ro=0x0
+feat 10de:2482 plm=0xffffffff ss0=0x88888888 ss1=0x8 ro=0x0
+```
+
+Windows started through `none_stub` with both cards working. RTX 3070 Ti,
+stock versus unlocked, same session conditions
+([JSON](benchmarks/dualgpu_both_unlocked_20261201_2304.json)):
+
+| Workload | Stock (TFLOPS) | Unlocked (TFLOPS) | Change |
+| --- | ---: | ---: | ---: |
+| FP32 | 13.92 | 13.99 | +0.5% |
+| TF32 | 21.60 | 34.93 | +61.7% |
+| FP16, FP32 accumulate | 42.97 | 69.55 | +61.9% |
+| FP16, FP16 accumulate | 42.96 | 68.84 | +60.2% |
+| BF16 | 42.46 | 67.14 | +58.1% |
+
+The relative error against FP64 is identical before and after. The gain is
+lower than the +78% upstream measured on a stock 8 GB RTX 3070 Ti. This card
+is a 16 GB GDDR6 rework with a 250 W power limit, and it sat at that limit
+during the run (about 1455 MHz under load), so the unlocked tensor path is
+power-bound here.
+
+**Stability:** 4 minutes with both cards at full FP16 load at the same time.
+The same matrix product was checked about 1200 times (492 on the RTX 3060,
+744 on the RTX 3070 Ti) with no differing result. There were no `nvlddmkm`
+errors and no TDR events. Peak readings: RTX 3060 74.7 °C at 170 W, RTX 3070 Ti
+61.8 °C at 250 W. The RTX 3060 runs warmer with a second card next to it than
+alone (57 °C); watch case airflow.
 
 `benchmarks/matmul_bench.py` now sets `CUDA_DEVICE_ORDER=PCI_BUS_ID`. Without
 it, PyTorch orders the cards fastest-first while `nvidia-smi` orders them by
@@ -321,8 +369,8 @@ trust an incremental build after a header change.
   the license allows it.
 - **This is a single-board result.** Other 990FX boards, other BIOS versions,
   or other VBIOS versions may behave differently. The `none_stub` path was
-  found with a single GPU. With two cards, unlocking one and leaving the other
-  stock is verified; unlocking both is not yet (see
+  found with a single GPU. With two cards (RTX 3060 + RTX 3070 Ti) unlocking
+  one or both is verified on this board, with the PCI enable fix (see
   [Second GPU](#second-gpu-rtx-3070-ti-on-the-same-board)).
 - **Secure Boot must be off.** The loader is unsigned. Do not disable the
   platform protections permanently; re-enable them when you are done testing.
@@ -341,6 +389,7 @@ trust an incremental build after a header change.
 | `benchmarks/baseline_matmul_20261127_0933.json` | Stock measurements |
 | `benchmarks/unlocked_matmul_20261128_0455.json` | Unlocked measurements |
 | `benchmarks/dualgpu_3060unlocked_3070ti_stock_20261201_2225.json` | Two cards: RTX 3060 unlocked, RTX 3070 Ti stock |
+| `benchmarks/dualgpu_both_unlocked_20261201_2304.json` | Two cards: both unlocked |
 | `scripts/extract_run_firmware.py` | Safe extraction from an official `.run` |
 | `scripts/gpu_restart.ps1` | Generic `pnputil` device restart helper |
 
