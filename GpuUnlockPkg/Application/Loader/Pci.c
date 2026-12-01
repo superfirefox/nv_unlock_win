@@ -538,17 +538,43 @@ TuPciEnableMmioMaster (
 {
   EFI_STATUS  Status;
   UINT64      Attr;
+  UINT64      Supported;
+  UINT64      Needed;
+  UINT64      Wanted;
 
   Status = PciIo->Attributes (PciIo, EfiPciIoAttributeOperationGet, 0, &Attr);
   if (EFI_ERROR (Status)) {
     return Status;
   }
-  return PciIo->Attributes (
-                  PciIo,
-                  EfiPciIoAttributeOperationEnable,
-                  EFI_PCI_DEVICE_ENABLE | EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER,
-                  &Attr
-                  );
+  /*
+   * The unlock only needs memory decode and bus master. EFI_PCI_DEVICE_ENABLE
+   * also asks for legacy I/O decode; on a secondary GPU behind a bridge with
+   * no I/O window the firmware does not support that attribute, and the whole
+   * Enable call fails (seen on a 990FX board: second GPU, error -5 here).
+   * Ask for I/O decode only when the device reports it as supported.
+   */
+  Needed = EFI_PCI_IO_ATTRIBUTE_MEMORY | EFI_PCI_IO_ATTRIBUTE_BUS_MASTER;
+  Status = PciIo->Attributes (PciIo, EfiPciIoAttributeOperationSupported, 0, &Supported);
+  if (EFI_ERROR (Status)) {
+    GU_NOTE ("pci enable: supported query failed status=0x%lx, trying memory+master\n", (UINTN)Status);
+    Supported = Needed;
+  }
+  Wanted = (EFI_PCI_DEVICE_ENABLE | Needed) & Supported;
+  GU_NOTE (
+    "pci enable: current=0x%lx supported=0x%lx wanted=0x%lx\n",
+    Attr,
+    Supported,
+    Wanted
+    );
+  if ((Wanted & Needed) != Needed) {
+    GU_NOTE ("pci enable: memory or bus master not supported\n");
+    return EFI_UNSUPPORTED;
+  }
+  Status = PciIo->Attributes (PciIo, EfiPciIoAttributeOperationEnable, Wanted, &Attr);
+  if (EFI_ERROR (Status)) {
+    GU_NOTE ("pci enable: enable failed status=0x%lx\n", (UINTN)Status);
+  }
+  return Status;
 }
 
 EFI_STATUS
