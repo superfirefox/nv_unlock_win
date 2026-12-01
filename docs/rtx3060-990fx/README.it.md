@@ -121,6 +121,36 @@ Le istruzioni complete, i comandi e i file si trovano nel documento tecnico
 [README.md](README.md). Lo script per estrarre il firmware da un pacchetto
 ufficiale NVIDIA è in [`scripts/extract_run_firmware.py`](scripts/extract_run_firmware.py).
 
+## Seconda scheda: RTX 3070 Ti
+
+In seguito nel PC è arrivata una seconda scheda: una RTX 3070 Ti da 16 GB, una
+versione modificata con memoria GDDR6. Al primo tentativo la 3060 si è
+sbloccata, la 3070 Ti no. Il loader chiedeva anche un vecchio tipo di accesso,
+detto "I/O", che su questa scheda madre la seconda scheda non supporta, e il
+firmware ha rifiutato tutta la richiesta. Non si è rotto niente: la scheda è
+rimasta com'era.
+
+Abbiamo corretto il loader: ora chiede solo l'accesso alla memoria e il
+controllo del bus, e l'I/O solo se la scheda lo supporta. Al secondo tentativo
+**si sono sbloccate tutte e due**. Le misure della 3070 Ti (TFLOPS):
+
+| Tipo di calcolo | Prima | Dopo | Variazione |
+| --- | ---: | ---: | ---: |
+| FP32 | 13,92 | 13,99 | invariato |
+| TF32 | 21,60 | 34,93 | +62% |
+| FP16 con accumulo FP32 | 42,97 | 69,55 | +62% |
+| BF16 | 42,46 | 67,14 | +58% |
+
+Per quattro minuti le due schede hanno lavorato insieme al massimo: nessun
+errore di calcolo e nessun errore del driver.
+
+La 3070 Ti era limitata a 250 W e sotto carico restava sempre a quel limite.
+L'abbiamo portata a 270 W, il massimo previsto dalla scheda stessa, via
+software e senza toccare il VBIOS. L'impostazione vale fino al riavvio, quindi
+un'attività pianificata la rimette a ogni avvio. Gli script sono nella cartella
+`scripts/` (`Set-GpuPowerLimit.ps1`, `Register-GpuPowerLimitTask.ps1`,
+`Test-GpuPowerLimitTask.ps1`).
+
 ## Avvertenze
 
 - **Rischio hardware.** Un FLR andato male, un firmware sbagliato o un

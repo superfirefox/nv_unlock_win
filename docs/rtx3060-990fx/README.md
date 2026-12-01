@@ -297,6 +297,46 @@ errors and no TDR events. Peak readings: RTX 3060 74.7 °C at 170 W, RTX 3070 Ti
 61.8 °C at 250 W. The RTX 3060 runs warmer with a second card next to it than
 alone (57 °C); watch case airflow.
 
+### Power limit at boot (RTX 3070 Ti, 250 W to 270 W)
+
+The unlocked RTX 3070 Ti sat at its 250 W default limit under load. Its VBIOS
+allows up to 270 W (`power.max_limit`), and the card's product sheet lists
+300 W with two 8-pin inputs, so 270 W stays inside the card's own range. The
+limit is raised **in software with `nvidia-smi -pl`**; the VBIOS is not
+modified. A software limit lasts until reboot, so a scheduled task applies it
+again at every startup.
+
+Scripts in [`scripts/`](scripts/):
+
+| Script | What it does |
+| --- | --- |
+| [`Set-GpuPowerLimit.ps1`](scripts/Set-GpuPowerLimit.ps1) | Finds the GPU by PCI bus id, clamps the value to `power.max_limit`, applies it, logs before/after, exits non-zero on failure |
+| [`Register-GpuPowerLimitTask.ps1`](scripts/Register-GpuPowerLimitTask.ps1) | Registers a task that runs the setter as SYSTEM one minute after every startup, and runs it once |
+| [`Test-GpuPowerLimitTask.ps1`](scripts/Test-GpuPowerLimitTask.ps1) | Shows the task definition, its last result, the current limits and the log |
+
+From an elevated PowerShell:
+
+```powershell
+# once: create the startup task (here: second GPU on bus 06:00.0, 270 W)
+.\scripts\Register-GpuPowerLimitTask.ps1 -BusId 06:00.0 -Watts 270
+
+# any time: check it (normal users cannot see SYSTEM tasks)
+.\scripts\Test-GpuPowerLimitTask.ps1
+
+# remove it (the default limit comes back after the next reboot)
+schtasks /Delete /TN GpuPowerLimit /F
+```
+
+The log is `%ProgramData%\GpuPowerLimit\power_limit.log`. Verified on this
+machine: task ready, runs as SYSTEM with a boot trigger and a one-minute delay,
+last result `0`, and `nvidia-smi` reports 270 W of a 270 W maximum. A 75-second
+load at 270 W reached 269.8 W and 58.8 °C at up to 1800 MHz, with no differing
+results and no driver errors.
+
+Power budget on this machine: an 850 W Platinum PSU for an FX-8320 (125 W),
+an RTX 3060 (170 W limit) and an RTX 3070 Ti (270 W limit). Check your own PSU
+before raising any limit.
+
 `benchmarks/matmul_bench.py` now sets `CUDA_DEVICE_ORDER=PCI_BUS_ID`. Without
 it, PyTorch orders the cards fastest-first while `nvidia-smi` orders them by
 PCI bus, and the power and temperature readings end up on the wrong card.
@@ -392,6 +432,10 @@ trust an incremental build after a header change.
 | `benchmarks/dualgpu_both_unlocked_20261201_2304.json` | Two cards: both unlocked |
 | `scripts/extract_run_firmware.py` | Safe extraction from an official `.run` |
 | `scripts/gpu_restart.ps1` | Generic `pnputil` device restart helper |
+| `scripts/Set-GpuPowerLimit.ps1` | Set one GPU's power limit (software, clamped to the VBIOS maximum) |
+| `scripts/Register-GpuPowerLimitTask.ps1` | Apply that limit at every startup (scheduled task, SYSTEM) |
+| `scripts/Test-GpuPowerLimitTask.ps1` | Check the task, its last result and the current limits |
+| `benchmarks/stress_dual.py` | Load every GPU at once and check that results stay identical |
 
 ## Credits and license
 

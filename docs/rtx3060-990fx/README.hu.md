@@ -122,6 +122,35 @@ A teljes útmutató, a parancsok és a fájlok az angol nyelvű
 firmware-kinyeréshez használt szkript:
 [`scripts/extract_run_firmware.py`](scripts/extract_run_firmware.py).
 
+## Második kártya: RTX 3070 Ti
+
+Később egy második kártya is került a gépbe: egy 16 GB-os RTX 3070 Ti
+(átalakított változat, GDDR6 memóriával). Az első próbánál a 3060 feloldódott,
+a 3070 Ti viszont nem: a loader egy régi, ún. I/O-hozzáférést is kért, amelyet
+ez a második kártya ezen az alaplapon nem támogat, ezért a firmware az egész
+kérést elutasította. Semmi nem sérült, a kártya érintetlen maradt.
+
+Javítottuk a loadert: most csak a memória- és buszhozzáférést kéri, az I/O-t
+pedig csak akkor, ha a kártya támogatja. A második próbánál **mindkét kártya
+feloldódott**. A 3070 Ti mérései (TFLOPS):
+
+| Számítás típusa | Előtte | Utána | Változás |
+| --- | ---: | ---: | ---: |
+| FP32 | 13,92 | 13,99 | változatlan |
+| TF32 | 21,60 | 34,93 | +62% |
+| FP16 FP32-es akkumulációval | 42,97 | 69,55 | +62% |
+| BF16 | 42,46 | 67,14 | +58% |
+
+Négy percig mindkét kártya egyszerre teljes terhelésen dolgozott: egyetlen
+számítási hiba és egyetlen vezérlőhiba sem volt.
+
+A 3070 Ti teljesítménykorlátja 250 W volt, és a terhelés alatt végig ezen a
+határon dolgozott. Szoftveresen, a VBIOS módosítása nélkül 270 W-ra emeltük,
+ami a kártya saját maximuma. Ez csak a következő újraindításig érvényes, ezért
+egy ütemezett feladat minden indításkor újra beállítja. A szkriptek a
+`scripts/` mappában vannak (`Set-GpuPowerLimit.ps1`,
+`Register-GpuPowerLimitTask.ps1`, `Test-GpuPowerLimitTask.ps1`).
+
 ## Figyelmeztetések
 
 - **Hardveres kockázat.** Egy rosszul sikerült FLR, egy hibás firmware vagy egy
